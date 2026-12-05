@@ -1,0 +1,1677 @@
+--==================================================
+--  DRAGON  |  ผู้สร้างสคริปต์นี้คือ คุณธีระพัฒน์
+--==================================================
+
+-- ⚙️ ตั้งค่า
+local CORRECT_KEY = "DRAGON"   -- คีย์ (ไม่สนตัวเล็ก-ใหญ่)
+local BANNER_IMAGE = "https://raw.githubusercontent.com/dragon2012y-create/effective-octo-eureka/refs/heads/main/DRAGON_icon.png" -- อัปโหลด DRAGON_icon.png ไปที่ repo เดียวกัน
+local BG_IMAGE = "https://raw.githubusercontent.com/dragon2012y-create/effective-octo-eureka/refs/heads/main/file_000000008c1882078edf383aba6ca334.png"
+
+local TweenService = game:GetService("TweenService")
+
+-- ⚡ โหลดไลบรารีเมนูล่วงหน้าตั้งแต่เริ่มรัน (ตอนใส่คีย์เสร็จ UI จะขึ้นทันที)
+local WindUILib
+local windUIReady = false
+task.spawn(function()
+    local ok, lib = pcall(function()
+        return loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+    end)
+    if ok then WindUILib = lib end
+    windUIReady = true
+end)
+pcall(function() if setfpscap then setfpscap(240) end end) -- ปลดล็อก FPS (บางเครื่อง/มือถือจะถูกจำกัดที่ 60 เอง)
+local Players = game:GetService("Players")
+
+--==================================================
+-- โหลดหน้าต่างหลัก (WindUI) หลังใส่คีย์ถูก
+--==================================================
+local function LoadMain()
+    while not windUIReady do task.wait() end
+    local WindUI = WindUILib or loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+    -- ใช้รูปอนิเมะเดียวกับหน้าใส่คีย์ เป็นพื้นหลังเมนู
+    local bgAsset = BG_IMAGE
+    pcall(function()
+        if isfile and isfile("DRAGON_bg.png") and getcustomasset then
+            bgAsset = getcustomasset("DRAGON_bg.png")
+        end
+    end)
+
+    local Window = WindUI:CreateWindow({
+        Title = "ผู้สร้างสคริปต์นี้คือ คุณธีระพัฒน์",
+        Icon = "lucide:shield",
+        Background = bgAsset,               -- รูปพื้นหลังเมนู
+        BackgroundImageTransparency = 0.45, -- ความจางของรูป (0 = ชัดสุด, 1 = มองไม่เห็น)
+    })
+
+    --==================================================
+    -- 🔠 ขยายตัวหนังสือในเมนู
+    --==================================================
+    local TEXT_BOOST = 3   -- เพิ่มขนาดตัวหนังสือกี่หน่วย (0 = ไม่เพิ่ม, ใหญ่ขึ้นก็เพิ่มเลข)
+    task.spawn(function() pcall(function()
+        task.wait(0.3)
+        local root = (gethui and gethui()) or game:GetService("CoreGui")
+        local function boost(o)
+            if (o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox"))
+                and not o.TextScaled and not o:GetAttribute("DragonBoosted") then
+                o:SetAttribute("DragonBoosted", true)
+                o.TextSize = o.TextSize + TEXT_BOOST
+            end
+        end
+        for _, g in ipairs(root:GetChildren()) do
+            if g:IsA("ScreenGui") and g.Name == "WindUI" then
+                for _, o in ipairs(g:GetDescendants()) do boost(o) end
+                g.DescendantAdded:Connect(function(o) task.defer(boost, o) end)
+            end
+        end
+    end) end)
+
+    --==================================================
+    -- 🖼️ ปุ่มเปิดเมนูแบบรูปอนิเมะ (แทนแถบข้อความเดิม)
+    --==================================================
+    pcall(function() Window:EditOpenButton({ Enabled = false }) end) -- ซ่อนปุ่มเดิม
+
+    local iconLocked = true   -- true = ล็อกปุ่มรูปไว้กับที่
+
+    task.spawn(function() pcall(function()
+        local bannerAsset = nil
+        local function warn(msg)
+            pcall(function() WindUI:Notify({ Title = "โหลดรูปไม่สำเร็จ", Content = msg, Duration = 8 }) end)
+        end
+
+        if not (writefile and getcustomasset) then
+            warn("executor ไม่รองรับ writefile/getcustomasset")
+        else
+            local ok, data
+            if isfile and isfile("DRAGON_icon.png") then
+                ok, data = true, nil   -- มีไฟล์เก็บไว้แล้ว ใช้เลย ไม่ต้องโหลดซ้ำ (เร็วกว่า)
+                bannerAsset = getcustomasset("DRAGON_icon.png")
+            else
+                ok, data = pcall(function() return game:HttpGet(BANNER_IMAGE) end)
+            end
+            if bannerAsset then
+                -- ใช้ไฟล์ที่เก็บไว้
+            elseif not ok or not data then
+                warn("ดึงลิงก์ไม่ได้ เช็กอินเทอร์เน็ตหรือลิงก์")
+            elseif data:sub(2, 4) ~= "PNG" then
+                warn("ลิงก์ไม่ใช่ไฟล์รูป PNG (น่าจะ 404 ยังไม่ได้อัปโหลดหรือชื่อไฟล์ไม่ตรง)")
+            else
+                local ok2, asset = pcall(function()
+                    writefile("DRAGON_icon.png", data)
+                    return getcustomasset("DRAGON_icon.png")
+                end)
+                if ok2 and asset then bannerAsset = asset else warn("สร้างรูปจากไฟล์ไม่ได้") end
+            end
+        end
+
+        local old = (gethui and gethui() or game:GetService("CoreGui")):FindFirstChild("DRAGON_Banner")
+        if old then old:Destroy() end
+
+        local bgui = Instance.new("ScreenGui")
+        bgui.Name = "DRAGON_Banner"
+        bgui.ResetOnSpawn = false
+        bgui.DisplayOrder = 999
+        bgui.IgnoreGuiInset = true
+        bgui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+
+        local banner = Instance.new("ImageButton")
+        banner.Size = UDim2.fromOffset(48, 48)   -- ขนาดรูป (สี่เหลี่ยมจัตุรัส) ปรับได้ เช่น 44 เล็กลง / 56 ใหญ่ขึ้น
+        banner.Position = UDim2.fromScale(0.521, 0.026)   -- ตำแหน่ง (ซ้าย-ขวา, บน-ล่าง) เป็นสัดส่วนของจอ ปรับเลขได้
+        banner.BackgroundTransparency = bannerAsset and 1 or 0   -- ถ้ารูปไม่ขึ้น จะเป็นกล่องดำแทน ยังกดได้
+        banner.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+        banner.Image = bannerAsset or ""
+        local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 14); bc.Parent = banner
+        banner.ScaleType = Enum.ScaleType.Stretch
+        banner.AutoButtonColor = false
+        banner.Parent = bgui
+
+        -- ล็อก = ลากไม่ได้ / ปลดล็อก = ลากย้ายได้ (สวิตช์อยู่ในเมนู) แตะเพื่อเปิด-ปิดเมนู
+        local UIS = game:GetService("UserInputService")
+        local pressed, dragging, moved, dragStart, startPos = false, false, false, nil, nil
+        local function isPointer(input)
+            return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+        end
+        banner.InputBegan:Connect(function(input)
+            if isPointer(input) then
+                pressed, moved = true, false
+                dragging = not iconLocked
+                dragStart, startPos = input.Position, banner.Position
+            end
+        end)
+        UIS.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                local d = input.Position - dragStart
+                if d.Magnitude > 6 then moved = true end
+                banner.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            end
+        end)
+        UIS.InputEnded:Connect(function(input)
+            if pressed and isPointer(input) then
+                pressed, dragging = false, false
+                if not moved then pcall(function() Window:Toggle() end) end
+            end
+        end)
+    end) end)
+
+    local PlayerTab = Window:Tab({
+        Title = "ผู้เล่น",
+        Icon = "lucide:user"
+    })
+
+    --==================================================
+    -- ตัวช่วยทั่วไป
+    --==================================================
+    local RunService = game:GetService("RunService")
+    local LocalPlayer = Players.LocalPlayer
+
+    local function getChar()
+        local char = LocalPlayer.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if hum and root then return char, hum, root end
+    end
+
+    -- แปลงข้อความที่พิมพ์เป็นตัวเลข (จำกัดค่าต่ำสุด-สูงสุด)
+    local function readNumber(text, min, max)
+        local n = tonumber(text)
+        if not n then return nil end
+        return math.clamp(n, min, max)
+    end
+
+    --==================================================
+    -- ✈️ บิน
+    --==================================================
+    local flySpeed = 50
+    local flying = false
+    local flyConn, bodyVel, bodyGyro
+
+    local function stopFly()
+        flying = false
+        if flyConn then flyConn:Disconnect() flyConn = nil end
+        if bodyVel then bodyVel:Destroy() bodyVel = nil end
+        if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
+        local _, hum = getChar()
+        if hum then hum.PlatformStand = false end
+    end
+
+    local function startFly()
+        local _, hum, root = getChar()
+        if not hum then return end
+        stopFly()
+        flying = true
+
+        bodyVel = Instance.new("BodyVelocity")
+        bodyVel.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+        bodyVel.Velocity = Vector3.zero
+        bodyVel.Parent = root
+
+        bodyGyro = Instance.new("BodyGyro")
+        bodyGyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+        bodyGyro.P = 9e4
+        bodyGyro.CFrame = root.CFrame
+        bodyGyro.Parent = root
+
+        hum.PlatformStand = true
+
+        flyConn = RunService.RenderStepped:Connect(function()
+            local _, h, r = getChar()
+            if not h or not bodyVel or bodyVel.Parent ~= r then return end
+            local camCF = workspace.CurrentCamera.CFrame
+            local move = h.MoveDirection -- ใช้ได้ทั้งจอยมือถือและคีย์บอร์ด
+
+            if move.Magnitude > 0 then
+                -- บินตามทิศที่กล้องหัน (เงยกล้อง = บินขึ้น, ก้มกล้อง = บินลง)
+                local flatLook = Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
+                local flatRight = Vector3.new(camCF.RightVector.X, 0, camCF.RightVector.Z)
+                if flatLook.Magnitude > 0 then flatLook = flatLook.Unit end
+                if flatRight.Magnitude > 0 then flatRight = flatRight.Unit end
+                local dir = camCF.LookVector * move:Dot(flatLook) + camCF.RightVector * move:Dot(flatRight)
+                bodyVel.Velocity = dir.Magnitude > 0 and dir.Unit * flySpeed or Vector3.zero
+            else
+                bodyVel.Velocity = Vector3.zero -- ไม่กดเดิน = ลอยนิ่ง
+            end
+            bodyGyro.CFrame = camCF
+        end)
+    end
+
+    -- เกิดใหม่แล้วยังบินต่อ ถ้าเปิดไว้อยู่
+    LocalPlayer.CharacterAdded:Connect(function(char)
+        if flying then
+            char:WaitForChild("HumanoidRootPart")
+            task.wait(0.3)
+            startFly()
+        end
+    end)
+
+    PlayerTab:Section({ Title = "บิน" })
+
+    PlayerTab:Toggle({
+        Title = "บิน",
+        Desc = "เดินไปทางไหนก็บินไปทางนั้น เงยกล้องเพื่อบินขึ้น ก้มกล้องเพื่อบินลง",
+        Value = false,
+        Callback = function(on)
+            if on then startFly() else stopFly() end
+        end
+    })
+
+    PlayerTab:Input({
+        Title = "ความเร็วบิน",
+        Desc = "พิมพ์ตัวเลข 1 - 500 (ค่าเริ่มต้น 50)",
+        Value = tostring(flySpeed),
+        Placeholder = "เช่น 50",
+        Callback = function(text)
+            local n = readNumber(text, 1, 500)
+            if n then
+                flySpeed = n
+            else
+                WindUI:Notify({ Title = "บิน", Content = "กรุณาพิมพ์เป็นตัวเลข", Duration = 2 })
+            end
+        end
+    })
+
+    --==================================================
+    -- 🏃 วิ่งเร็ว
+    --==================================================
+    local DEFAULT_WALK = 16
+    local runSpeed = 50
+    local runConn
+
+    local function stopRun()
+        if runConn then runConn:Disconnect() runConn = nil end
+        local _, hum = getChar()
+        if hum then hum.WalkSpeed = DEFAULT_WALK end
+    end
+
+    local function startRun()
+        if runConn then runConn:Disconnect() end
+        -- ตั้งค่าซ้ำทุกเฟรม กันเกมรีเซ็ตความเร็วกลับ (รวมถึงตอนเกิดใหม่)
+        runConn = RunService.Heartbeat:Connect(function()
+            local _, hum = getChar()
+            if hum and hum.WalkSpeed ~= runSpeed then
+                hum.WalkSpeed = runSpeed
+            end
+        end)
+    end
+
+    PlayerTab:Section({ Title = "วิ่งเร็ว" })
+
+    PlayerTab:Toggle({
+        Title = "วิ่งเร็ว",
+        Desc = "เปิดเพื่อวิ่งเร็วขึ้น ปิดแล้วกลับเป็นความเร็วปกติ (16)",
+        Value = false,
+        Callback = function(on)
+            if on then startRun() else stopRun() end
+        end
+    })
+
+    PlayerTab:Input({
+        Title = "ความเร็ววิ่ง",
+        Desc = "พิมพ์ตัวเลข 16 - 500 (ค่าเริ่มต้น 50)",
+        Value = tostring(runSpeed),
+        Placeholder = "เช่น 50",
+        Callback = function(text)
+            local n = readNumber(text, 16, 500)
+            if n then
+                runSpeed = n
+            else
+                WindUI:Notify({ Title = "วิ่งเร็ว", Content = "กรุณาพิมพ์เป็นตัวเลข", Duration = 2 })
+            end
+        end
+    })
+
+    --==================================================
+    -- 🧱 เดินทะลุกำแพง
+    --==================================================
+    local noclipConn
+    local noclipParts = {} -- เก็บชิ้นส่วนที่เราปิดการชนไว้ เพื่อคืนค่าตอนปิด
+
+    local function stopNoclip()
+        if noclipConn then noclipConn:Disconnect() noclipConn = nil end
+        for part in pairs(noclipParts) do
+            if part and part.Parent then part.CanCollide = true end
+        end
+        noclipParts = {}
+    end
+
+    local function startNoclip()
+        stopNoclip()
+        noclipConn = RunService.Stepped:Connect(function()
+            local char = LocalPlayer.Character
+            if not char then return end
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") and part.CanCollide then
+                    noclipParts[part] = true
+                    part.CanCollide = false
+                end
+            end
+        end)
+    end
+
+    PlayerTab:Section({ Title = "เดินทะลุกำแพง" })
+
+    PlayerTab:Toggle({
+        Title = "เดินทะลุกำแพง",
+        Desc = "เปิดแล้วเดินผ่านกำแพงและสิ่งของได้ (ถ้าจะลอยไม่ให้ตกพื้น ให้เปิดบินด้วย)",
+        Value = false,
+        Callback = function(on)
+            if on then startNoclip() else stopNoclip() end
+        end
+    })
+
+    --==================================================
+    -- 🦘 กระโดดไม่จำกัด
+    --==================================================
+    local UserInputService = game:GetService("UserInputService")
+    local infJump = false
+
+    UserInputService.JumpRequest:Connect(function()
+        if not infJump then return end
+        local _, hum = getChar()
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end)
+
+    PlayerTab:Section({ Title = "กระโดดไม่จำกัด" })
+
+    PlayerTab:Toggle({
+        Title = "กระโดดไม่จำกัด",
+        Desc = "เปิดแล้วกดกระโดดซ้ำกลางอากาศได้เรื่อยๆ",
+        Value = false,
+        Callback = function(on)
+            infJump = on
+        end
+    })
+
+    --==================================================
+    -- 🔒 ล็อก / ปลดล็อก ตำแหน่งปุ่มรูป
+    --==================================================
+    PlayerTab:Section({ Title = "ปุ่มรูปอนิเมะ" })
+
+    PlayerTab:Toggle({
+        Title = "ล็อกตำแหน่งปุ่ม",
+        Desc = "เปิด = ล็อกอยู่กับที่ ปิด = ปลดล็อก ลากย้ายปุ่มได้",
+        Value = true,
+        Callback = function(on)
+            iconLocked = on
+        end
+    })
+
+    --==================================================
+    -- 👁️ แท็บ "มอง" (ต่อจากแท็บผู้เล่น)
+    --==================================================
+    local ESPTab = Window:Tab({
+        Title = "มอง",
+        Icon = "lucide:eye"
+    })
+
+    local ESP = {
+        hl   = { on = false, color = Color3.fromRGB(255, 60, 60),  rainbow = false },
+        box  = { on = false, color = Color3.fromRGB(255, 255, 255), rainbow = false },
+        line = { on = false, color = Color3.fromRGB(60, 255, 120), rainbow = false, fromSky = true },
+    }
+    local SKY_TEXT, GROUND_TEXT = "เส้นลงมาจากฟ้า", "เส้นขึ้นมาจากดิน"
+
+    local espGui = Instance.new("ScreenGui")
+    espGui.Name = "DRAGON_ESP"
+    espGui.ResetOnSpawn = false
+    espGui.IgnoreGuiInset = true
+    espGui.DisplayOrder = 1
+    espGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+
+    local espObjs = {}
+    local function getObjs(plr)
+        local o = espObjs[plr]
+        if o then return o end
+        o = {}
+        o.box = Instance.new("Frame")
+        o.box.BackgroundTransparency = 1
+        o.box.BorderSizePixel = 0
+        o.box.Visible = false
+        o.box.Parent = espGui
+        o.boxStroke = Instance.new("UIStroke")
+        o.boxStroke.Thickness = 2
+        o.boxStroke.Parent = o.box
+        o.line = Instance.new("Frame")
+        o.line.BorderSizePixel = 0
+        o.line.AnchorPoint = Vector2.new(0.5, 0.5)
+        o.line.Visible = false
+        o.line.Parent = espGui
+        espObjs[plr] = o
+        return o
+    end
+
+    local function clearObjs(plr)
+        local o = espObjs[plr]
+        if not o then return end
+        if o.hl then o.hl:Destroy() end
+        o.box:Destroy()
+        o.line:Destroy()
+        espObjs[plr] = nil
+    end
+    Players.PlayerRemoving:Connect(clearObjs)
+
+    local espConn
+    local function espStep()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        local vs = cam.ViewportSize
+        local rb = Color3.fromHSV((tick() * 0.4) % 1, 1, 1) -- สีสายรุ้งวิ่งวน
+        local function pick(c) return c.rainbow and rb or c.color end
+
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local o = getObjs(plr)
+                local char = plr.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local alive = root ~= nil and hum ~= nil and hum.Health > 0
+
+                -- 1) ไฮไลท์ตัวผู้เล่น
+                if ESP.hl.on and alive then
+                    if not o.hl or o.hl.Parent ~= char then
+                        if o.hl then o.hl:Destroy() end
+                        local h = Instance.new("Highlight")
+                        h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                        h.FillTransparency = 0.55
+                        h.OutlineTransparency = 0
+                        h.Parent = char
+                        o.hl = h
+                    end
+                    local c = pick(ESP.hl)
+                    o.hl.FillColor = c
+                    o.hl.OutlineColor = c
+                elseif o.hl then
+                    o.hl:Destroy()
+                    o.hl = nil
+                end
+
+                -- ตำแหน่งบนจอ
+                local pos, onScreen
+                if alive and (ESP.box.on or ESP.line.on) then
+                    pos, onScreen = cam:WorldToViewportPoint(root.Position)
+                end
+
+                -- 2) กรอบสี่เหลี่ยม
+                if ESP.box.on and alive and onScreen then
+                    local top = cam:WorldToViewportPoint(root.Position + Vector3.new(0, 3, 0))
+                    local bot = cam:WorldToViewportPoint(root.Position - Vector3.new(0, 3.5, 0))
+                    local h = math.abs(bot.Y - top.Y)
+                    local w = h * 0.6
+                    o.box.Position = UDim2.fromOffset(pos.X - w / 2, math.min(top.Y, bot.Y))
+                    o.box.Size = UDim2.fromOffset(w, h)
+                    o.boxStroke.Color = pick(ESP.box)
+                    o.box.Visible = true
+                else
+                    o.box.Visible = false
+                end
+
+                -- 3) เส้น (จากฟ้าลงมา / จากดินขึ้นไป)
+                if ESP.line.on and alive and onScreen then
+                    local from = ESP.line.fromSky and Vector2.new(vs.X / 2, 0) or Vector2.new(vs.X / 2, vs.Y)
+                    local to = Vector2.new(pos.X, pos.Y)
+                    local d = to - from
+                    local mid = (from + to) / 2
+                    o.line.Size = UDim2.fromOffset(d.Magnitude, 2)
+                    o.line.Position = UDim2.fromOffset(mid.X, mid.Y)
+                    o.line.Rotation = math.deg(math.atan2(d.Y, d.X))
+                    o.line.BackgroundColor3 = pick(ESP.line)
+                    o.line.Visible = true
+                else
+                    o.line.Visible = false
+                end
+            end
+        end
+    end
+
+    local function refreshESP()
+        if ESP.hl.on or ESP.box.on or ESP.line.on then
+            if not espConn then espConn = RunService.RenderStepped:Connect(espStep) end
+        else
+            if espConn then espConn:Disconnect() espConn = nil end
+            for plr in pairs(espObjs) do clearObjs(plr) end
+        end
+    end
+
+    -- ตัวช่วยสร้างตัวเลือกสี (ถ้าเวอร์ชันเมนูไม่รองรับจะข้ามเฉยๆ ไม่ทำให้เมนูพัง)
+    local function addColor(title, cfg)
+        pcall(function()
+            ESPTab:Colorpicker({
+                Title = title,
+                Default = cfg.color,
+                Callback = function(c) cfg.color = c end
+            })
+        end)
+    end
+
+    -- ── มองตัวผู้เล่น (ไฮไลท์) ──
+    ESPTab:Section({ Title = "มองตัวผู้เล่น" })
+    ESPTab:Toggle({
+        Title = "มองตัวผู้เล่น",
+        Desc = "เห็นตัวผู้เล่นคนอื่นทะลุกำแพง",
+        Value = false,
+        Callback = function(on) ESP.hl.on = on refreshESP() end
+    })
+    addColor("สีตัวผู้เล่น", ESP.hl)
+    ESPTab:Toggle({
+        Title = "สายรุ้ง (ตัวผู้เล่น)",
+        Desc = "เปิดแล้วสีวิ่งวนเป็นสายรุ้ง (ใช้แทนสีที่เลือก)",
+        Value = false,
+        Callback = function(on) ESP.hl.rainbow = on end
+    })
+
+    -- ── มองเป็นกรอบสี่เหลี่ยม ──
+    ESPTab:Section({ Title = "มองเป็นกรอบสี่เหลี่ยม" })
+    ESPTab:Toggle({
+        Title = "มองเป็นกรอบสี่เหลี่ยม",
+        Desc = "แสดงกรอบสี่เหลี่ยมล้อมผู้เล่นแต่ละคน",
+        Value = false,
+        Callback = function(on) ESP.box.on = on refreshESP() end
+    })
+    addColor("สีกรอบ", ESP.box)
+    ESPTab:Toggle({
+        Title = "สายรุ้ง (กรอบ)",
+        Desc = "เปิดแล้วสีกรอบวิ่งวนเป็นสายรุ้ง",
+        Value = false,
+        Callback = function(on) ESP.box.rainbow = on end
+    })
+
+    -- ── มองเป็นเส้น ──
+    ESPTab:Section({ Title = "มองเป็นเส้น" })
+    ESPTab:Toggle({
+        Title = "มองเป็นเส้น",
+        Desc = "ลากเส้นไปหาผู้เล่นแต่ละคน",
+        Value = false,
+        Callback = function(on) ESP.line.on = on refreshESP() end
+    })
+    pcall(function()
+        ESPTab:Dropdown({
+            Title = "ทิศทางของเส้น",
+            Values = { SKY_TEXT, GROUND_TEXT },
+            Value = SKY_TEXT,
+            Callback = function(opt)
+                if type(opt) == "table" then opt = opt[1] end
+                ESP.line.fromSky = (opt ~= GROUND_TEXT)
+            end
+        })
+    end)
+    addColor("สีเส้น", ESP.line)
+    ESPTab:Toggle({
+        Title = "สายรุ้ง (เส้น)",
+        Desc = "เปิดแล้วสีเส้นวิ่งวนเป็นสายรุ้ง",
+        Value = false,
+        Callback = function(on) ESP.line.rainbow = on end
+    })
+
+    --==================================================
+    -- ✨ แท็บ "ออร่า" (ต่อจากแท็บมอง)
+    --==================================================
+    local AuraTab = Window:Tab({
+        Title = "ออร่า",
+        Icon = "lucide:sparkles"
+    })
+
+    AuraTab:Section({ Title = "ออร่า" })
+
+    --==================================================
+    -- 🔮 ออร่า: วงเวทย์ + ฮาโล + ลูกแสงวนรอบตัว (ทำงานเฉพาะฝั่งเรา คนอื่นไม่เห็น)
+    --==================================================
+    local Lighting = game:GetService("Lighting")
+
+    local Aura = {
+        circle = false, halo = false, orbs = false,
+        sparks = true, glow = true, lite = false,
+        color = Color3.fromRGB(255, 255, 255), rainbow = false,
+        size = 6, speed = 1, a = 0, t0 = 0, nrm = Vector3.new(0, 1, 0),
+        beamsOn = false,
+    }
+    local auraFolder
+    local layers, auraParts, auraFx, orbParts, orbShells = {}, {}, {}, {}, {}
+    local guiCore, guiGlow, auraGuis, auraBeams = {}, {}, {}, {}
+    local auraLight, auraBloom
+    local lastCol, lastColT = nil, 0
+    local CANVAS = 1024
+    local WHITE_C = Color3.new(1, 1, 1)
+
+    local function clearAura()
+        if auraFolder then auraFolder:Destroy() end
+        if auraBloom then auraBloom:Destroy() auraBloom = nil end
+        auraFolder = nil
+        layers, auraParts, auraFx, orbParts, orbShells = {}, {}, {}, {}, {}
+        guiCore, guiGlow, auraGuis, auraBeams = {}, {}, {}, {}
+        auraLight = nil
+        lastCol = nil
+        Aura.beamsOn = false
+    end
+
+    --------------------------------------------------
+    -- ตัวช่วยวาดลายบนพื้นผิว (SurfaceGui) เส้นคมเนียน มีแสงเรือง 2 ชั้น
+    --------------------------------------------------
+    local function mkFrame(parent, size, pos, rot, round)
+        local f = Instance.new("Frame")
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.BorderSizePixel = 0
+        f.Size = size
+        f.Position = pos
+        f.Rotation = rot or 0
+        f.Parent = parent
+        if round then
+            local c = Instance.new("UICorner")
+            c.CornerRadius = UDim.new(0.5, 0)
+            c.Parent = f
+        end
+        return f
+    end
+
+    local function gLine(parent, p1, p2, th, glow)
+        local d = p2 - p1
+        local len = d.Magnitude
+        local mid = (p1 + p2) / 2
+        local rot = math.deg(math.atan2(d.Y, d.X))
+        if glow and not Aura.lite then
+            local g = mkFrame(parent, UDim2.fromOffset(len + th * 3, th * 3.2), UDim2.fromOffset(mid.X, mid.Y), rot, true)
+            g.BackgroundTransparency = 0.82
+            table.insert(guiGlow, g)
+        end
+        local f = mkFrame(parent, UDim2.fromOffset(len + th * 0.6, th), UDim2.fromOffset(mid.X, mid.Y), rot, true)
+        f.BackgroundTransparency = 0.04
+        table.insert(guiCore, f)
+    end
+
+    local function gRing(parent, rad, th, glow, center)
+        center = center or Vector2.new(CANVAS / 2, CANVAS / 2)
+        local function one(thick, transp, list)
+            local fr = mkFrame(parent, UDim2.fromOffset(rad * 2, rad * 2), UDim2.fromOffset(center.X, center.Y), 0, true)
+            fr.BackgroundTransparency = 1
+            local s = Instance.new("UIStroke")
+            s.Thickness = thick
+            s.Transparency = transp
+            s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            s.Parent = fr
+            table.insert(list, s)
+        end
+        if glow and not Aura.lite then one(th * 3.2, 0.82, guiGlow) end
+        one(th, 0.04, guiCore)
+    end
+
+    local function pol(r, ang)
+        return Vector2.new(CANVAS / 2 + math.cos(ang) * r, CANVAS / 2 + math.sin(ang) * r)
+    end
+
+    -- ตัวอักษรรูนสร้างเอง (แกนตั้ง + กิ่งเฉียง) หันปลายออกนอกวง
+    local function gRune(parent, rng, r0, ang, h)
+        local u = Vector2.new(math.cos(ang), math.sin(ang))
+        local v = Vector2.new(-u.Y, u.X)
+        local c = Vector2.new(CANVAS / 2, CANVAS / 2) + u * r0
+        local function P(x, y) return c + v * x + u * y end
+        local w = h * 0.38
+        local th = 5
+        gLine(parent, P(0, -h / 2), P(0, h / 2), th, false)
+        local cand = {
+            { 0, h / 2, w, h / 4 }, { 0, h / 2, -w, h / 4 }, { 0, h / 4, w, 0 }, { 0, -h / 4, -w, -h / 2 },
+            { 0, -h / 2, w, -h / 4 }, { 0, 0, w, -h / 4 }, { 0, 0, -w, h / 4 }, { 0, h / 2, w, -h / 8 },
+        }
+        for _ = 1, rng:NextInteger(2, 3) do
+            local k = cand[rng:NextInteger(1, #cand)]
+            gLine(parent, P(k[1], k[2]), P(k[3], k[4]), th, false)
+        end
+    end
+
+    local function newLayer(name, sx, faces)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Anchored = true
+        p.Transparency = 1
+        p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+        p.CastShadow = false
+        p.Size = Vector3.new(sx, 0.05, sx)
+        p.Parent = auraFolder
+        local guis = {}
+        for _, face in ipairs(faces or { Enum.NormalId.Top }) do
+            local sg = Instance.new("SurfaceGui")
+            sg.Face = face
+            sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+            sg.CanvasSize = Vector2.new(CANVAS, CANVAS)
+            sg.LightInfluence = 0
+            sg.Brightness = 2.2
+            sg.Adornee = p
+            sg.Parent = p
+            table.insert(auraGuis, sg)
+            table.insert(guis, sg)
+        end
+        return p, guis
+    end
+
+    local function neonPart(parent, size, cf)
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+        p.CastShadow = false
+        p.Material = Enum.Material.Neon
+        p.Color = Aura.color
+        p.Size = size
+        p.CFrame = cf
+        p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+        p.Parent = parent
+        table.insert(auraParts, p)
+        return p
+    end
+
+    local function invisPart(name, size)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Anchored = true
+        p.Transparency = 1
+        p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+        p.CastShadow = false
+        p.Size = size
+        p.Parent = auraFolder
+        return p
+    end
+
+    local function buildCircle(R)
+        local rng = Random.new(1337)
+        local C0 = CANVAS / 2
+        local U = C0 * 0.97
+        local TAU = math.pi * 2
+
+        -- ชั้นนอก: แสงเรืองบนพื้น + วงใหญ่ + แถบรูน
+        local outer, g1 = newLayer("Outer", R * 2)
+        local sgO = g1[1]
+        layers.outer = outer
+        if not Aura.lite then
+            for i = 1, 7 do
+                local rr = U * (1 - (i - 1) * 0.11)
+                local d = mkFrame(sgO, UDim2.fromOffset(rr * 2, rr * 2), UDim2.fromOffset(C0, C0), 0, true)
+                d.BackgroundTransparency = 0.955
+                table.insert(guiGlow, d)
+            end
+        end
+        gRing(sgO, U, 9, true)
+        gRing(sgO, U * 0.955, 2.5, false)
+        gRing(sgO, U * 0.80, 3.5, true)
+        gRing(sgO, U * 0.775, 1.8, false)
+        local nr = Aura.lite and 12 or 24
+        for i = 0, nr - 1 do
+            gRune(sgO, rng, U * 0.8775, i / nr * TAU, U * 0.105)
+        end
+        local nt = Aura.lite and 18 or 36
+        for i = 0, nt - 1 do
+            local a = i / nt * TAU
+            gLine(sgO, pol(U * 0.745, a), pol(U * 0.775, a), 2.2, false)
+        end
+
+        -- ชั้นกลาง: ดาวห้าแฉก + วงเล็กที่ปลายแฉก (หมุนสวนทาง)
+        local mid, g2 = newLayer("Mid", R * 2)
+        local sgM = g2[1]
+        layers.mid = mid
+        local rm = U * 0.70
+        gRing(sgM, rm, 5, true)
+        gRing(sgM, rm * 0.93, 2, false)
+        gRing(sgM, rm * 0.62, 2.5, false)
+        local pts = {}
+        for i = 0, 4 do pts[i + 1] = pol(rm * 0.93, -math.pi / 2 + i * TAU / 5) end
+        for i = 1, 5 do
+            gLine(sgM, pts[i], pts[((i + 1) % 5) + 1], 5, true)
+            gLine(sgM, pts[i], pts[(i % 5) + 1], 2.2, false)
+            gRing(sgM, U * 0.06, 3, true, pts[i])
+        end
+
+        -- ชั้นใน: ดาวหกแฉก (หมุนเร็ว)
+        local inn, g3 = newLayer("Inner", R * 2)
+        local sgI = g3[1]
+        layers.inner = inn
+        local ri = U * 0.40
+        gRing(sgI, ri, 4, true)
+        gRing(sgI, ri * 0.72, 2, false)
+        local h1, h2 = {}, {}
+        for i = 0, 2 do
+            h1[i + 1] = pol(ri, -math.pi / 2 + i * TAU / 3)
+            h2[i + 1] = pol(ri, math.pi / 2 + i * TAU / 3)
+        end
+        for i = 1, 3 do
+            gLine(sgI, h1[i], h1[(i % 3) + 1], 4, true)
+            gLine(sgI, h2[i], h2[(i % 3) + 1], 4, true)
+        end
+        gRing(sgI, ri * 0.16, 3, true)
+        for i = 0, 7 do
+            local a = i / 8 * TAU
+            gLine(sgI, pol(ri * 0.72, a), pol(ri * 0.9, a), 2, false)
+        end
+
+        -- แสงไฟ (กะพริบเบาๆ) และพื้นที่ปล่อยประกาย/ควัน
+        local lamp = invisPart("Lamp", Vector3.new(0.2, 0.2, 0.2))
+        layers.lamp = lamp
+        if Aura.glow then
+            local l = Instance.new("PointLight")
+            l.Color = Aura.color
+            l.Range = R * 3
+            l.Brightness = 2
+            l.Shadows = false
+            l.Parent = lamp
+            auraLight = l
+            table.insert(auraFx, l)
+        end
+
+        local emit = invisPart("Emit", Vector3.new(R * 1.5, 0.1, R * 1.5))
+        layers.emit = emit
+        if Aura.sparks then
+            local pe = Instance.new("ParticleEmitter")
+            pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+            pe.Rate = 26
+            pe.Lifetime = NumberRange.new(1.5, 3.2)
+            pe.Speed = NumberRange.new(1.5, 4.5)
+            pe.SpreadAngle = Vector2.new(12, 12)
+            pe.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.3, 0.32), NumberSequenceKeypoint.new(1, 0) })
+            pe.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.15), NumberSequenceKeypoint.new(1, 1) })
+            pe.LightEmission, pe.LightInfluence = 1, 0
+            pe.Color = ColorSequence.new(Aura.color)
+            pe.EmissionDirection = Enum.NormalId.Top
+            pe.Parent = emit
+            table.insert(auraFx, pe)
+        end
+        if not Aura.lite then
+            local mist = Instance.new("ParticleEmitter")
+            mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+            mist.Rate = 7
+            mist.Lifetime = NumberRange.new(3, 4.5)
+            mist.Speed = NumberRange.new(0.4, 1.2)
+            mist.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, R * 0.3), NumberSequenceKeypoint.new(1, R * 0.8) })
+            mist.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.84), NumberSequenceKeypoint.new(1, 1) })
+            mist.LightEmission, mist.LightInfluence = 0.6, 0
+            mist.RotSpeed = NumberRange.new(-20, 20)
+            mist.Color = ColorSequence.new(Aura.color)
+            mist.EmissionDirection = Enum.NormalId.Top
+            mist.Parent = emit
+            table.insert(auraFx, mist)
+        end
+
+        -- ให้แสงเรืองจริง (Bloom) ถ้าแมพยังไม่มี
+        if not Lighting:FindFirstChildOfClass("BloomEffect") then
+            auraBloom = Instance.new("BloomEffect")
+            auraBloom.Name = "DRAGON_AuraBloom"
+            auraBloom.Intensity, auraBloom.Size, auraBloom.Threshold = 0.45, 22, 1.1
+            auraBloom.Parent = Lighting
+        end
+    end
+
+    local function buildHalo()
+        local h, guis = newLayer("Halo", 2.4, { Enum.NormalId.Top, Enum.NormalId.Bottom })
+        layers.halo = h
+        for _, sg in ipairs(guis) do
+            local U = CANVAS / 2 * 0.95
+            gRing(sg, U, 36, true)
+            gRing(sg, U * 0.8, 9, false)
+        end
+    end
+
+    local function buildOrbs()
+        for i = 1, 3 do
+            local o = neonPart(auraFolder, Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 0, 0))
+            o.Shape = Enum.PartType.Ball
+            local shell = neonPart(auraFolder, Vector3.new(1.3, 1.3, 1.3), CFrame.new(0, 0, 0))
+            shell.Shape = Enum.PartType.Ball
+            shell.Transparency = 0.88
+            local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, 0.25, 0); a0.Parent = o
+            local a1 = Instance.new("Attachment"); a1.Position = Vector3.new(0, -0.25, 0); a1.Parent = o
+            local tr = Instance.new("Trail")
+            tr.Attachment0, tr.Attachment1 = a0, a1
+            tr.Lifetime = 0.7
+            tr.LightEmission = 1
+            tr.Color = ColorSequence.new(Aura.color)
+            tr.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+            tr.Parent = o
+            table.insert(auraFx, tr)
+            if Aura.glow then
+                local l = Instance.new("PointLight")
+                l.Range, l.Brightness, l.Color, l.Shadows = 7, 1.2, Aura.color, false
+                l.Parent = o
+                table.insert(auraFx, l)
+            end
+            orbParts[i] = o
+            orbShells[i] = shell
+        end
+    end
+
+    local function recolor(col)
+        local core = col:Lerp(WHITE_C, 0.55)
+        for _, o in ipairs(guiCore) do
+            if o:IsA("UIStroke") then o.Color = core else o.BackgroundColor3 = core end
+        end
+        for _, o in ipairs(guiGlow) do
+            if o:IsA("UIStroke") then o.Color = col else o.BackgroundColor3 = col end
+        end
+        for _, p in ipairs(auraParts) do p.Color = col end
+        for _, f in ipairs(auraFx) do
+            if f:IsA("PointLight") then f.Color = col else f.Color = ColorSequence.new(col) end
+        end
+    end
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+    local function stepAura(dt)
+        if not auraFolder then return end
+        local char, hum, root = getChar()
+        if not root then return end
+        local t = os.clock()
+
+        local col = Aura.rainbow and Color3.fromHSV((t * 0.12) % 1, 0.75, 1) or Aura.color
+        if col ~= lastCol and (not Aura.rainbow or t - lastColT > 0.08) then
+            lastCol, lastColT = col, t
+            recolor(col)
+        end
+
+        rayParams.FilterDescendantsInstances = { char, auraFolder }
+        local pos = root.Position
+        local hit = workspace:Raycast(pos, Vector3.new(0, -15, 0), rayParams)
+        local onGround = hit ~= nil
+        local gp, up
+        if hit then
+            gp, up = hit.Position, hit.Normal
+        else
+            gp = Vector3.new(pos.X, pos.Y - (hum.HipHeight + root.Size.Y / 2), pos.Z)
+            up = Vector3.new(0, 1, 0)
+        end
+        Aura.nrm = Aura.nrm:Lerp(up, math.clamp(dt * 12, 0, 1))
+        if Aura.nrm.Magnitude < 0.01 then Aura.nrm = up end
+        Aura.nrm = Aura.nrm.Unit
+
+        -- วงเวทย์วางแนบพื้นเอียงตามพื้นลาด / ลอยกลางอากาศแล้วซ่อน
+        local base = CFrame.new(gp + Aura.nrm * 0.05, gp + Aura.nrm * 1.05) * CFrame.Angles(-math.pi / 2, 0, 0)
+
+        -- เอฟเฟกต์ตอนเรียกวง: ขยายจากจุดเล็กๆ พร้อมหมุนเร็ว
+        local k = math.clamp((t - Aura.t0) / 1.1, 0, 1)
+        local ease = 1 - (1 - k) ^ 3
+        local boost = (1 - ease) * 6
+        if k < 1 or not Aura.sized then
+            local sz = Aura.size * 2 * math.max(ease, 0.02)
+            for _, n in ipairs({ "outer", "mid", "inner" }) do
+                local p = layers[n]
+                if p then p.Size = Vector3.new(sz, 0.05, sz) end
+            end
+            Aura.sized = (k >= 1)
+        end
+
+        Aura.a = Aura.a + dt * Aura.speed
+        local a = Aura.a
+        if layers.outer then layers.outer:PivotTo(base * CFrame.Angles(0, a * 0.25 + boost, 0)) end
+        if layers.mid then layers.mid:PivotTo(base * CFrame.new(0, 0.02, 0) * CFrame.Angles(0, -a * 0.45 - boost, 0)) end
+        if layers.inner then layers.inner:PivotTo(base * CFrame.new(0, 0.04, 0) * CFrame.Angles(0, a * 0.8 + boost * 1.5, 0)) end
+        if layers.lamp then layers.lamp.CFrame = CFrame.new(gp + Aura.nrm * 1.2) end
+        if layers.emit then layers.emit.CFrame = base * CFrame.new(0, 0.2, 0) end
+
+        local pulse = 2.2 + 0.5 * math.sin(t * 2.4)
+        for _, sg in ipairs(auraGuis) do
+            sg.Brightness = pulse
+            sg.Enabled = onGround or sg.Parent == layers.halo
+        end
+        if auraLight then
+            auraLight.Enabled = onGround
+            auraLight.Brightness = 1.6 + 0.4 * math.sin(t * 3) + 0.2 * math.sin(t * 7.3)
+        end
+        if layers.halo then
+            layers.halo:PivotTo(CFrame.new(pos.X, pos.Y + 3.1 + math.sin(t * 2) * 0.07, pos.Z)
+                * CFrame.Angles(math.rad(8), a * 1.2, 0))
+        end
+        for i, o in ipairs(orbParts) do
+            local ang = a * 1.4 + (i - 1) * (math.pi * 2 / 3)
+            local cf = CFrame.new(pos.X + math.cos(ang) * 3.2,
+                                  pos.Y + 0.3 + math.sin(t * 2 + i) * 0.8,
+                                  pos.Z + math.sin(ang) * 3.2)
+            o.CFrame = cf
+            if orbShells[i] then orbShells[i].CFrame = cf end
+        end
+    end
+
+    local function rebuildAura()
+        clearAura()
+        if not (Aura.circle or Aura.halo or Aura.orbs) then return end
+        auraFolder = Instance.new("Folder")
+        auraFolder.Name = "DRAGON_Aura"
+        auraFolder.Parent = workspace.CurrentCamera
+        Aura.t0 = os.clock()
+        Aura.sized = false
+        if Aura.circle then buildCircle(Aura.size) end
+        if Aura.halo then buildHalo() end
+        if Aura.orbs then buildOrbs() end
+        stepAura(0)
+    end
+
+    AuraTab:Section({ Title = "วงเวทย์ใต้เท้า" })
+    AuraTab:Toggle({
+        Title = "วงเวทย์",
+        Desc = "วงเวทย์ลายรูนละเอียด 3 ชั้นหมุนสวนทางกัน เอียงตามพื้นลาด มีลำแสง ประกาย และหมอกเรืองรอบวง",
+        Value = false,
+        Callback = function(on) Aura.circle = on rebuildAura() end
+    })
+    AuraTab:Toggle({
+        Title = "ฮาโล (วงแหวนเหนือหัว)",
+        Value = false,
+        Callback = function(on) Aura.halo = on rebuildAura() end
+    })
+    AuraTab:Toggle({
+        Title = "ลูกแสงวนรอบตัว",
+        Desc = "ลูกแสง 3 ลูกวนรอบตัว มีหางแสงตาม",
+        Value = false,
+        Callback = function(on) Aura.orbs = on rebuildAura() end
+    })
+    AuraTab:Toggle({
+        Title = "ประกายลอยขึ้น",
+        Value = true,
+        Callback = function(on) Aura.sparks = on rebuildAura() end
+    })
+    AuraTab:Toggle({
+        Title = "แสงเรืองรอบวง",
+        Desc = "ให้วงเวทย์ส่องสว่างพื้นรอบๆ",
+        Value = true,
+        Callback = function(on) Aura.glow = on rebuildAura() end
+    })
+    AuraTab:Toggle({
+        Title = "โหมดเบา (เครื่องอ่อน/มือถือแลค)",
+        Desc = "ลดลายและเอฟเฟกต์ให้เบาลง",
+        Value = false,
+        Callback = function(on) Aura.lite = on rebuildAura() end
+    })
+    pcall(function()
+        AuraTab:Colorpicker({
+            Title = "สีออร่า",
+            Default = Aura.color,
+            Callback = function(c) Aura.color = c lastCol = nil end
+        })
+    end)
+    AuraTab:Toggle({
+        Title = "สายรุ้ง (ออร่า)",
+        Value = false,
+        Callback = function(on) Aura.rainbow = on lastCol = nil end
+    })
+    AuraTab:Input({
+        Title = "ขนาดวงเวทย์",
+        Desc = "พิมพ์ตัวเลข 3 - 30 (ค่าเริ่มต้น 6)",
+        Value = tostring(Aura.size),
+        Placeholder = "เช่น 6",
+        Callback = function(text)
+            local n = readNumber(text, 3, 30)
+            if n then Aura.size = n rebuildAura() end
+        end
+    })
+    AuraTab:Input({
+        Title = "ความเร็วหมุน",
+        Desc = "พิมพ์ตัวเลข 0.2 - 5 (ค่าเริ่มต้น 1)",
+        Value = tostring(Aura.speed),
+        Placeholder = "เช่น 1",
+        Callback = function(text)
+            local n = readNumber(text, 0.2, 5)
+            if n then Aura.speed = n end
+        end
+    })
+
+    --==================================================
+    -- 🌌 ท้องฟ้า / บรรยากาศ (เห็นเฉพาะฝั่งเรา)
+    --==================================================
+    local LIGHT_PROPS = { "Ambient", "OutdoorAmbient", "Brightness", "ClockTime", "FogColor",
+                          "FogStart", "FogEnd", "ExposureCompensation", "GlobalShadows" }
+    local ATM_PROPS = { "Color", "Decay", "Density", "Offset", "Glare", "Haze" }
+    local SKY_PROPS = { "StarCount", "SunAngularSize", "MoonAngularSize", "CelestialBodiesShown" }
+
+    local function snap(inst, props)
+        local t = {}
+        for _, p in ipairs(props) do pcall(function() t[p] = inst[p] end) end
+        return t
+    end
+
+    local C = Color3.fromRGB
+    local SKY_PRESETS = {
+        ["Blood Moon"] = {
+            clock = 0, ambient = C(70, 8, 8), outdoor = C(110, 15, 15), bright = 1.3, fog = C(95, 12, 10), fogEnd = 700, exposure = 0.1,
+            atm = { Color = C(210, 45, 30), Decay = C(120, 10, 10), Density = 0.45, Offset = 0.25, Glare = 0.4, Haze = 2.4 },
+            tint = C(255, 190, 180), sat = 0.1, contrast = 0.15, bloom = { 0.7, 28, 1.0 }, rays = 0,
+            stars = 2500, moon = 28, sun = 5, weather = "ash",
+        },
+        ["Golden Sunset"] = {
+            clock = 17.9, ambient = C(90, 60, 40), outdoor = C(150, 100, 60), bright = 2.2, fog = C(255, 160, 90), fogEnd = 1400, exposure = 0.2,
+            atm = { Color = C(255, 165, 95), Decay = C(255, 105, 45), Density = 0.35, Offset = 0.15, Glare = 1, Haze = 1.7 },
+            tint = C(255, 228, 195), sat = 0.2, contrast = 0.1, bloom = { 0.55, 30, 1.1 }, rays = 0.28,
+            stars = 0, moon = 11, sun = 14, weather = "ember",
+        },
+        ["Sakura Dawn"] = {
+            clock = 5.9, ambient = C(110, 80, 105), outdoor = C(170, 125, 160), bright = 2, fog = C(255, 185, 220), fogEnd = 1200, exposure = 0.15,
+            atm = { Color = C(255, 175, 215), Decay = C(205, 125, 205), Density = 0.38, Offset = 0.2, Glare = 0.6, Haze = 1.6 },
+            tint = C(255, 232, 246), sat = 0.15, contrast = 0.05, bloom = { 0.5, 32, 1.1 }, rays = 0.2,
+            stars = 800, moon = 11, sun = 11, weather = "petal",
+        },
+        ["Cyber Violet"] = {
+            clock = 0, ambient = C(45, 25, 95), outdoor = C(70, 40, 150), bright = 1.4, fog = C(60, 30, 130), fogEnd = 650, exposure = 0.15,
+            atm = { Color = C(125, 85, 255), Decay = C(60, 20, 140), Density = 0.4, Offset = 0.2, Glare = 0.5, Haze = 2.2 },
+            tint = C(220, 200, 255), sat = 0.25, contrast = 0.2, bloom = { 0.9, 30, 0.9 }, rays = 0,
+            stars = 1500, moon = 14, sun = 6, weather = "rain",
+        },
+        ["Midnight Aurora"] = {
+            clock = 0, ambient = C(15, 55, 50), outdoor = C(25, 90, 80), bright = 1.2, fog = C(10, 60, 55), fogEnd = 900, exposure = 0.2,
+            atm = { Color = C(45, 255, 175), Decay = C(10, 95, 85), Density = 0.3, Offset = 0.3, Glare = 0.2, Haze = 1.2 },
+            tint = C(200, 255, 235), sat = 0.2, contrast = 0.15, bloom = { 0.65, 30, 1.0 }, rays = 0,
+            stars = 5000, moon = 10, sun = 6, weather = "firefly",
+        },
+        ["Crystal Frost"] = {
+            clock = 13, ambient = C(120, 140, 170), outdoor = C(160, 185, 220), bright = 2.4, fog = C(205, 225, 245), fogEnd = 500, exposure = 0,
+            atm = { Color = C(200, 225, 255), Decay = C(150, 190, 230), Density = 0.42, Offset = 0, Glare = 0, Haze = 2.6 },
+            tint = C(215, 235, 255), sat = -0.15, contrast = 0.1, bloom = { 0.4, 28, 1.2 }, rays = 0.1,
+            stars = 0, moon = 11, sun = 9, weather = "snow",
+        },
+    }
+    local PRESET_ORDER = { "Blood Moon", "Golden Sunset", "Sakura Dawn", "Cyber Violet", "Midnight Aurora", "Crystal Frost" }
+    local PRESET_TH = {
+        ["Blood Moon"] = "Blood Moon (จันทร์เลือด)", ["Golden Sunset"] = "Golden Sunset (อาทิตย์อัสดง)",
+        ["Sakura Dawn"] = "Sakura Dawn (รุ่งอรุณซากุระ)", ["Cyber Violet"] = "Cyber Violet (ไซเบอร์ม่วง ฝนนีออน)",
+        ["Midnight Aurora"] = "Midnight Aurora (ออโรราเที่ยงคืน)", ["Crystal Frost"] = "Crystal Frost (หิมะน้ำแข็ง)",
+    }
+
+    local skyState = { origLight = nil, origAtm = nil, origSky = nil, madeAtm = false, madeSky = false,
+                       lockClock = nil, weatherOn = true, kind = nil }
+    local weatherPart
+
+    local function setWeather(kind)
+        if weatherPart then weatherPart:Destroy() weatherPart = nil end
+        skyState.kind = kind
+        if not kind or not skyState.weatherOn then return end
+        local p = Instance.new("Part")
+        p.Name = "DRAGON_Weather"
+        p.Anchored = true
+        p.Transparency = 1
+        p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+        p.Size = Vector3.new(90, 1, 90)
+        p.Parent = workspace.CurrentCamera
+        weatherPart = p
+        local pe = Instance.new("ParticleEmitter")
+        pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        pe.Parent = p
+        p:SetAttribute("Kind", kind)
+        p:SetAttribute("OffsetY", 38)
+        local nk = NumberSequenceKeypoint.new
+        if kind == "snow" then
+            pe.Rate, pe.Lifetime, pe.Speed = 160, NumberRange.new(8, 11), NumberRange.new(6, 12)
+            pe.Size = NumberSequence.new(0.28)
+            pe.Color = ColorSequence.new(C(255, 255, 255))
+            pe.LightEmission, pe.Acceleration = 0.5, Vector3.new(1.5, 0, 0.5)
+            pe.RotSpeed = NumberRange.new(-60, 60)
+            pe.EmissionDirection = Enum.NormalId.Bottom
+        elseif kind == "rain" then
+            pe.Rate, pe.Lifetime, pe.Speed = 350, NumberRange.new(0.8, 1.1), NumberRange.new(90, 110)
+            pe.Size = NumberSequence.new(0.1)
+            pe.Color = ColorSequence.new(C(190, 190, 255))
+            pe.LightEmission, pe.LightInfluence = 0.7, 0
+            pe.Transparency = NumberSequence.new(0.35)
+            pcall(function()
+                pe.Orientation = Enum.ParticleOrientation.VelocityParallel
+                pe.Squash = NumberSequence.new(-8)
+            end)
+            pe.EmissionDirection = Enum.NormalId.Bottom
+        elseif kind == "petal" then
+            pe.Rate, pe.Lifetime, pe.Speed = 35, NumberRange.new(9, 13), NumberRange.new(2, 5)
+            pe.Size = NumberSequence.new(0.4)
+            pe.Color = ColorSequence.new(C(255, 175, 205))
+            pe.LightEmission = 0.3
+            pe.Acceleration = Vector3.new(3, -1.5, 1)
+            pe.RotSpeed = NumberRange.new(-120, 120)
+            pe.EmissionDirection = Enum.NormalId.Bottom
+        elseif kind == "ember" then
+            p:SetAttribute("OffsetY", -10)
+            pe.Rate, pe.Lifetime, pe.Speed = 45, NumberRange.new(5, 8), NumberRange.new(3, 7)
+            pe.Size = NumberSequence.new({ nk(0, 0.25), nk(1, 0) })
+            pe.Color = ColorSequence.new(C(255, 150, 60))
+            pe.LightEmission = 1
+            pe.Acceleration = Vector3.new(2, 1.5, 0)
+            pe.EmissionDirection = Enum.NormalId.Top
+        elseif kind == "ash" then
+            pe.Rate, pe.Lifetime, pe.Speed = 70, NumberRange.new(8, 11), NumberRange.new(2, 5)
+            pe.Size = NumberSequence.new(0.3)
+            pe.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, C(255, 80, 50)), ColorSequenceKeypoint.new(1, C(60, 55, 55)) })
+            pe.LightEmission = 0.6
+            pe.Acceleration = Vector3.new(2, -0.5, 0)
+            pe.EmissionDirection = Enum.NormalId.Bottom
+        elseif kind == "firefly" then
+            p:SetAttribute("OffsetY", -4)
+            p.Size = Vector3.new(70, 14, 70)
+            pe.Rate, pe.Lifetime, pe.Speed = 14, NumberRange.new(5, 8), NumberRange.new(0.3, 1.5)
+            pe.Size = NumberSequence.new({ nk(0, 0), nk(0.3, 0.45), nk(1, 0) })
+            pe.Color = ColorSequence.new(C(190, 255, 110))
+            pe.LightEmission, pe.LightInfluence = 1, 0
+            pe.SpreadAngle = Vector2.new(180, 180)
+            pe.Acceleration = Vector3.new(0, 0.3, 0)
+        end
+    end
+
+    local function tw(inst, t, props, info)
+        pcall(function() TweenService:Create(inst, info, props):Play() end)
+    end
+
+    local function applySkyPreset(name)
+        local P = SKY_PRESETS[name]
+        if not P then return end
+
+        local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+        if not atm then
+            atm = Instance.new("Atmosphere"); atm.Name = "DRAGON_Atmosphere"; atm.Parent = Lighting
+            skyState.madeAtm = true
+        end
+        local sky = Lighting:FindFirstChildOfClass("Sky")
+        if not sky then
+            sky = Instance.new("Sky"); sky.Name = "DRAGON_Sky"; sky.Parent = Lighting
+            skyState.madeSky = true
+        end
+        if not skyState.origLight then
+            skyState.origLight = snap(Lighting, LIGHT_PROPS)
+            skyState.origAtm = snap(atm, ATM_PROPS)
+            skyState.origSky = snap(sky, SKY_PROPS)
+        end
+
+        local cc = Lighting:FindFirstChild("DRAGON_CC")
+        if not cc then cc = Instance.new("ColorCorrectionEffect"); cc.Name = "DRAGON_CC"; cc.Parent = Lighting end
+        local bl = Lighting:FindFirstChild("DRAGON_Bloom")
+        if not bl then bl = Instance.new("BloomEffect"); bl.Name = "DRAGON_Bloom"; bl.Intensity = 0; bl.Parent = Lighting end
+        local sr = Lighting:FindFirstChild("DRAGON_Rays")
+        if not sr then sr = Instance.new("SunRaysEffect"); sr.Name = "DRAGON_Rays"; sr.Intensity = 0; sr.Parent = Lighting end
+
+        pcall(function()
+            sky.CelestialBodiesShown = true
+            sky.StarCount = P.stars
+            sky.SunAngularSize = P.sun
+            sky.MoonAngularSize = P.moon
+        end)
+        pcall(function() Lighting.GlobalShadows = true end)
+
+        local info = TweenInfo.new(2.5, Enum.EasingStyle.Sine)
+        skyState.lockClock = nil
+        tw(Lighting, 0, { ClockTime = P.clock, Ambient = P.ambient, OutdoorAmbient = P.outdoor, Brightness = P.bright,
+            FogColor = P.fog, FogStart = 0, FogEnd = P.fogEnd, ExposureCompensation = P.exposure }, info)
+        tw(atm, 0, P.atm, info)
+        tw(cc, 0, { TintColor = P.tint, Saturation = P.sat, Contrast = P.contrast }, info)
+        tw(bl, 0, { Intensity = P.bloom[1], Size = P.bloom[2], Threshold = P.bloom[3] }, info)
+        tw(sr, 0, { Intensity = P.rays, Spread = 0.6 }, info)
+        task.delay(2.6, function() skyState.lockClock = P.clock end)
+
+        setWeather(P.weather)
+        skyState.preset = name
+    end
+
+    local function resetSky()
+        skyState.lockClock = nil
+        skyState.preset = nil
+        setWeather(nil)
+        local info = TweenInfo.new(1.5, Enum.EasingStyle.Sine)
+        if skyState.origLight then
+            local o = skyState.origLight
+            tw(Lighting, 0, { ClockTime = o.ClockTime, Ambient = o.Ambient, OutdoorAmbient = o.OutdoorAmbient, Brightness = o.Brightness,
+                FogColor = o.FogColor, FogStart = o.FogStart, FogEnd = o.FogEnd, ExposureCompensation = o.ExposureCompensation }, info)
+            pcall(function() Lighting.GlobalShadows = o.GlobalShadows end)
+            local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+            if atm and skyState.origAtm then tw(atm, 0, skyState.origAtm, info) end
+            local sky = Lighting:FindFirstChildOfClass("Sky")
+            if sky and skyState.origSky then
+                for k, v in pairs(skyState.origSky) do pcall(function() sky[k] = v end) end
+            end
+        end
+        for _, n in ipairs({ "DRAGON_CC", "DRAGON_Bloom", "DRAGON_Rays" }) do
+            local o = Lighting:FindFirstChild(n)
+            if o then tw(o, 0, o:IsA("ColorCorrectionEffect") and { TintColor = C(255, 255, 255), Saturation = 0, Contrast = 0 }
+                or { Intensity = 0 }, info) end
+        end
+        task.delay(1.7, function()
+            for _, n in ipairs({ "DRAGON_CC", "DRAGON_Bloom", "DRAGON_Rays" }) do
+                local o = Lighting:FindFirstChild(n) if o then o:Destroy() end
+            end
+            if skyState.madeAtm then local o = Lighting:FindFirstChild("DRAGON_Atmosphere") if o then o:Destroy() end skyState.madeAtm = false end
+            if skyState.madeSky then local o = Lighting:FindFirstChild("DRAGON_Sky") if o then o:Destroy() end skyState.madeSky = false end
+            skyState.origLight, skyState.origAtm, skyState.origSky = nil, nil, nil
+        end)
+    end
+
+    AuraTab:Section({ Title = "ท้องฟ้า / บรรยากาศ" })
+    for _, name in ipairs(PRESET_ORDER) do
+        AuraTab:Button({
+            Title = PRESET_TH[name],
+            Callback = function() applySkyPreset(name) end
+        })
+    end
+    AuraTab:Toggle({
+        Title = "เอฟเฟกต์ลอยในอากาศ",
+        Desc = "หิมะ ฝน กลีบซากุระ ประกายไฟ หิ่งห้อย ตามแต่ละฉาก",
+        Value = true,
+        Callback = function(on)
+            skyState.weatherOn = on
+            if skyState.preset then setWeather(on and SKY_PRESETS[skyState.preset].weather or nil) end
+        end
+    })
+    AuraTab:Button({
+        Title = "คืนท้องฟ้าเดิม",
+        Callback = resetSky
+    })
+
+    --==================================================
+    -- 💡 สว่างทั้งแผนที่ / ไม่มีหมอก
+    --==================================================
+    local fb, nf = {}, {}
+    AuraTab:Toggle({
+        Title = "สว่างทั้งแผนที่ (Fullbright)",
+        Value = false,
+        Callback = function(on)
+            if on then
+                fb = snap(Lighting, LIGHT_PROPS)
+                Lighting.Brightness, Lighting.Ambient, Lighting.OutdoorAmbient = 2, C(200, 200, 200), C(200, 200, 200)
+                Lighting.GlobalShadows = false
+            elseif fb.Brightness then
+                for k, v in pairs(fb) do pcall(function() Lighting[k] = v end) end
+            end
+        end
+    })
+    AuraTab:Toggle({
+        Title = "ไม่มีหมอก (No Fog)",
+        Value = false,
+        Callback = function(on)
+            local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+            if on then
+                nf = { fogEnd = Lighting.FogEnd, density = atm and atm.Density, haze = atm and atm.Haze }
+                Lighting.FogEnd = 1e6
+                if atm then atm.Density, atm.Haze = 0, 0 end
+            elseif nf.fogEnd then
+                Lighting.FogEnd = nf.fogEnd
+                if atm and nf.density then atm.Density, atm.Haze = nf.density, nf.haze end
+            end
+        end
+    })
+
+    --==================================================
+    -- ลูปอัปเดตออร่า / ล็อกเวลา / ให้เอฟเฟกต์อากาศตามกล้อง
+    --==================================================
+    RunService.Heartbeat:Connect(function(dt)
+        pcall(stepAura, dt)
+        if skyState.lockClock then pcall(function() Lighting.ClockTime = skyState.lockClock end) end
+        if weatherPart and weatherPart.Parent then
+            local cam = workspace.CurrentCamera
+            weatherPart.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, weatherPart:GetAttribute("OffsetY") or 38, 0))
+        end
+    end)
+
+    --==================================================
+    -- ⚙️ แท็บ "การตั้งค่า" (ต่อจากแท็บออร่า) — ยังไม่มีเนื้อหา
+    --==================================================
+    local SettingsTab = Window:Tab({
+        Title = "การตั้งค่า",
+        Icon = "lucide:settings"
+    })
+
+end
+
+--==================================================
+-- โหลดรูปพื้นหลัง (รองรับทั้ง rbxassetid และลิงก์ https)
+--==================================================
+local function getBackground()
+    if BG_IMAGE:match("^https?://") then
+        if isfile and isfile("DRAGON_bg.png") and getcustomasset then
+            return getcustomasset("DRAGON_bg.png") -- มีไฟล์เก็บไว้แล้ว ขึ้นทันที
+        end
+        if writefile and getcustomasset then
+            local ok, data = pcall(function() return game:HttpGet(BG_IMAGE) end)
+            if ok and data then
+                writefile("DRAGON_bg.png", data)
+                return getcustomasset("DRAGON_bg.png")
+            end
+        end
+        return ""
+    end
+    return BG_IMAGE
+end
+
+--==================================================
+-- สร้างหน้าใส่คีย์แบบอนิเมะ (พื้นหลังเต็มจอ)
+--==================================================
+local parentGui
+pcall(function() parentGui = gethui and gethui() or game:GetService("CoreGui") end)
+if not parentGui then parentGui = Players.LocalPlayer:WaitForChild("PlayerGui") end
+
+local WHITE = Color3.fromRGB(255, 255, 255)
+local GRAY  = Color3.fromRGB(170, 170, 170)
+
+local function corner(obj, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or 10)
+    c.Parent = obj
+end
+
+local function stroke(obj, thick, transp)
+    local s = Instance.new("UIStroke")
+    s.Color = WHITE
+    s.Thickness = thick or 1
+    s.Transparency = transp or 0.5
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = obj
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "DRAGON_Key"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = parentGui
+
+-- พื้นหลังรูปอนิเมะเต็มจอ
+local bg = Instance.new("ImageLabel")
+bg.Size = UDim2.fromScale(1, 1)
+bg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+bg.BorderSizePixel = 0
+bg.ScaleType = Enum.ScaleType.Crop
+bg.Parent = gui
+
+-- โหลดรูปพื้นหลังแยกออกไป หน้าคีย์จะขึ้นก่อน แล้วรูปตามมา
+task.spawn(function()
+    local img = getBackground()
+    if img and img ~= "" then bg.Image = img end
+end)
+
+-- ชั้นมืดทับรูปนิดหน่อยให้ตัวหนังสืออ่านง่าย
+local shade = Instance.new("Frame")
+shade.Size = UDim2.fromScale(1, 1)
+shade.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+shade.BackgroundTransparency = 0.6
+shade.BorderSizePixel = 0
+shade.Parent = bg
+
+-- ปุ่ม X ปิด มุมขวาบน
+local closeBtn = Instance.new("TextButton")
+closeBtn.AnchorPoint = Vector2.new(1, 0)
+closeBtn.Position = UDim2.new(1, -20, 0, 20)
+closeBtn.Size = UDim2.fromOffset(50, 50)
+closeBtn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+closeBtn.BackgroundTransparency = 0.3
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = WHITE
+closeBtn.TextSize = 24
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Parent = bg
+corner(closeBtn, 10)
+stroke(closeBtn, 1, 0.6)
+
+-- กล่องใส่คีย์ (ฝั่งขวา)
+local panel = Instance.new("Frame")
+panel.AnchorPoint = Vector2.new(1, 0.5)
+panel.Position = UDim2.new(0.95, 0, 0.55, 0)
+panel.Size = UDim2.new(0.42, 0, 0, 250)
+panel.BackgroundColor3 = Color3.fromRGB(8, 8, 8)
+panel.BackgroundTransparency = 0.2
+panel.Parent = bg
+corner(panel, 12)
+stroke(panel, 1.5, 0.15)
+
+local sizeLimit = Instance.new("UISizeConstraint")
+sizeLimit.MinSize = Vector2.new(300, 250)
+sizeLimit.MaxSize = Vector2.new(480, 250)
+sizeLimit.Parent = panel
+
+local pad = Instance.new("UIPadding")
+pad.PaddingTop = UDim.new(0, 20)
+pad.PaddingBottom = UDim.new(0, 20)
+pad.PaddingLeft = UDim.new(0, 20)
+pad.PaddingRight = UDim.new(0, 20)
+pad.Parent = panel
+
+-- ไอคอนโล่
+local shield = Instance.new("TextLabel")
+shield.Size = UDim2.fromOffset(36, 36)
+shield.BackgroundTransparency = 1
+shield.Text = "🛡️"
+shield.TextSize = 28
+shield.TextColor3 = WHITE
+shield.Parent = panel
+
+-- หัวข้อ
+local title = Instance.new("TextLabel")
+title.Position = UDim2.fromOffset(48, 0)
+title.Size = UDim2.new(1, -48, 0, 36)
+title.BackgroundTransparency = 1
+title.Text = "Key Verification"
+title.Font = Enum.Font.Garamond
+title.TextSize = 30
+title.TextColor3 = WHITE
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = panel
+
+-- ข้อความใต้หัวข้อ
+local note = Instance.new("TextLabel")
+note.Position = UDim2.fromOffset(0, 44)
+note.Size = UDim2.new(1, 0, 0, 22)
+note.BackgroundTransparency = 1
+note.Text = "กรุณากรอกคีย์เพื่อเข้าใช้งาน"
+note.Font = Enum.Font.Gotham
+note.TextSize = 16
+note.TextColor3 = GRAY
+note.TextXAlignment = Enum.TextXAlignment.Left
+note.Parent = panel
+
+-- ช่องกรอกคีย์
+local boxFrame = Instance.new("Frame")
+boxFrame.Position = UDim2.fromOffset(0, 80)
+boxFrame.Size = UDim2.new(1, 0, 0, 48)
+boxFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+boxFrame.BackgroundTransparency = 0.2
+boxFrame.Parent = panel
+corner(boxFrame, 10)
+stroke(boxFrame, 1, 0.6)
+
+local keyIcon = Instance.new("TextLabel")
+keyIcon.Size = UDim2.fromOffset(44, 48)
+keyIcon.BackgroundTransparency = 1
+keyIcon.Text = "🔑"
+keyIcon.TextSize = 20
+keyIcon.TextColor3 = WHITE
+keyIcon.Parent = boxFrame
+
+local keyBox = Instance.new("TextBox")
+keyBox.Position = UDim2.fromOffset(48, 0)
+keyBox.Size = UDim2.new(1, -56, 1, 0)
+keyBox.BackgroundTransparency = 1
+keyBox.Text = ""
+keyBox.PlaceholderText = "Enter Key"
+keyBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
+keyBox.Font = Enum.Font.Garamond
+keyBox.TextSize = 22
+keyBox.TextColor3 = WHITE
+keyBox.TextXAlignment = Enum.TextXAlignment.Left
+keyBox.ClearTextOnFocus = false
+keyBox.Parent = boxFrame
+
+-- ข้อความแจ้งผล (คีย์ผิด/ถูก)
+local status = Instance.new("TextLabel")
+status.Position = UDim2.fromOffset(0, 134)
+status.Size = UDim2.new(1, 0, 0, 20)
+status.BackgroundTransparency = 1
+status.Text = ""
+status.Font = Enum.Font.Gotham
+status.TextSize = 14
+status.TextColor3 = Color3.fromRGB(255, 90, 90)
+status.TextXAlignment = Enum.TextXAlignment.Left
+status.Parent = panel
+
+-- ปุ่มแบบกรอบขาว
+local function makeButton(text, anchorRight)
+    local b = Instance.new("TextButton")
+    b.AnchorPoint = Vector2.new(anchorRight and 1 or 0, 1)
+    b.Position = UDim2.new(anchorRight and 1 or 0, 0, 1, 0)
+    b.Size = UDim2.new(0.42, 0, 0, 46)
+    b.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    b.BackgroundTransparency = 0.2
+    b.Text = text
+    b.Font = Enum.Font.Garamond
+    b.TextSize = 24
+    b.TextColor3 = WHITE
+    b.AutoButtonColor = true
+    b.Parent = panel
+    corner(b, 10)
+    stroke(b, 1, 0.4)
+    return b
+end
+
+local exitBtn   = makeButton("⇦  Exit", false)
+local submitBtn = makeButton("→  Submit", true)
+
+--==================================================
+-- การทำงาน
+--==================================================
+local busy = false
+
+local function shake()
+    local orig = panel.Position
+    for _, x in ipairs({-10, 10, -7, 7, -3, 3, 0}) do
+        panel.Position = orig + UDim2.fromOffset(x, 0)
+        task.wait(0.03)
+    end
+    panel.Position = orig
+end
+
+local function closeGui()
+    gui:Destroy()
+end
+
+local function submit()
+    if busy then return end
+    local typed = keyBox.Text:gsub("%s", "")
+
+    if string.upper(typed) == string.upper(CORRECT_KEY) then
+        busy = true
+        status.TextColor3 = Color3.fromRGB(120, 255, 140)
+        status.Text = "คีย์ถูกต้อง! กำลังโหลด..."
+
+        local info = TweenInfo.new(0.2)
+        for _, obj in ipairs(gui:GetDescendants()) do
+            if obj:IsA("GuiObject") then
+                TweenService:Create(obj, info, {BackgroundTransparency = 1}):Play()
+            end
+            if obj:IsA("ImageLabel") then
+                TweenService:Create(obj, info, {ImageTransparency = 1}):Play()
+            end
+            if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                TweenService:Create(obj, info, {TextTransparency = 1}):Play()
+            end
+            if obj:IsA("UIStroke") then
+                TweenService:Create(obj, info, {Transparency = 1}):Play()
+            end
+        end
+        task.spawn(LoadMain)   -- เริ่มโหลดเมนูพร้อมกับที่หน้าคีย์จางหาย
+        task.wait(0.22)
+        closeGui()
+    else
+        status.TextColor3 = Color3.fromRGB(255, 90, 90)
+        status.Text = "คีย์ไม่ถูกต้อง ลองอีกครั้ง"
+        task.spawn(shake)
+    end
+end
+
+submitBtn.MouseButton1Click:Connect(submit)
+keyBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then submit() end
+end)
+exitBtn.MouseButton1Click:Connect(closeGui)
+closeBtn.MouseButton1Click:Connect(closeGui)
